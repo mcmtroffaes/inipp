@@ -36,6 +36,7 @@ SOFTWARE.
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 namespace inipp {
 
@@ -143,14 +144,6 @@ public:
 		, char_interpol_end(interpol_end) {}
 
 	Format() : Format('[', ']', '=', ';', '$', '{', ':', '}') {}
-
-	const std::basic_string<CharT> local_symbol(const std::basic_string<CharT>& name) const {
-		return char_interpol + (char_interpol_start + name + char_interpol_end);
-	}
-
-	const std::basic_string<CharT> global_symbol(const std::basic_string<CharT>& sec_name, const std::basic_string<CharT>& name) const {
-		return local_symbol(sec_name + char_interpol_sep + name);
-	}
 };
 
 template<class CharT>
@@ -164,8 +157,6 @@ public:
 	Sections sections;
 	std::list<String> errors;
 	std::shared_ptr<Format<CharT>> format;
-
-	static const int max_interpolation_depth = 10;
 
 	Ini() : format(std::make_shared<Format<CharT>>()) {};
 	Ini(std::shared_ptr<Format<CharT>> fmt) : format(fmt) {};
@@ -218,18 +209,59 @@ public:
 	}
 
 	void interpolate() {
-		int global_iteration = 0;
-		auto changed = false;
-		// replace each "${variable}" by "${section:variable}"
+		const auto sep = format->char_interpol_sep;
+		const String opening{ format->char_interpol, format->char_interpol_start };  // "${"
+		std::unordered_map<const String *, bool> done;
+
+		struct Ref {
+			const String *section; // owning section
+			String *value;         // value
+			explicit operator bool() const { return value != nullptr; }
+		};
+
+		// find "key" in given section
+		const auto find_key_1 = [&](const String & sec, const String & key) -> Ref {
+			const auto si = sections.find(sec);
+			if (si == sections.end()) return Ref{};
+			const auto vi = si->second.find(key);
+			if (vi == si->second.end()) return Ref{};
+			return Ref{ &si->first, &vi->second };
+		};
+
+		// find "section:key", or "key" in given section
+		const auto find_key_2 = [&](const String & sec, const String & key) -> Ref {
+			const auto p = key.find(sep);
+			return p == String::npos ? find_key_1(sec, key) : find_key_1(key.substr(0, p), key.substr(p + 1));
+		};
+
+		// replace "${key}" or "${section:key}" occurrences in value
+		std::function<void(const String &, String &)> resolve = [&](const String & sec, String & value) {
+			if (!done.emplace(&value, false).second) return;  // prevent infinite recursion
+			String s = value;
+			size_t a = 0, b = 0;
+			while ((b = s.find(format->char_interpol_end, b)) != String::npos) {
+				if (b < 2 || (a = s.rfind(opening, b - 2)) == String::npos) { ++b; continue; }
+				// a+2 <= b < s.size()
+				// key without delimiters runs from a+2 to b-1, length (b-1)-(a+2)+1=b-a-2
+				const Ref ref = find_key_2(sec, s.substr(a + 2, b - a - 2));
+				if (ref) resolve(*ref.section, *ref.value);
+				if (ref && done[ref.value]) {
+					const String & val = *ref.value;
+					// key with delimiters runs from a to b, length b-a+1
+					s.replace(a, b - a + 1, val);
+					b = a + val.size();
+				} else {
+					errors.push_back(s.substr(a, b - a + 1)); // unknown or cyclic reference
+					++b;
+				}
+			}
+			value = std::move(s);
+			done[&value] = true;
+		};
+
 		for (auto & sec : sections)
-			replace_symbols(local_symbols(sec.first, sec.second), sec.second);
-		// replace each "${section:variable}" by its value
-		do {
-			changed = false;
-			const auto syms = global_symbols();
-			for (auto & sec : sections)
-				changed |= replace_symbols(syms, sec.second);
-		} while (changed && (max_interpolation_depth > global_iteration++));
+			for (auto & val : sec.second)
+				resolve(sec.first, val.second);
 	}
 
 	void default_section(const Section & sec) {
@@ -250,32 +282,6 @@ public:
 	void clear() {
 		sections.clear();
 		errors.clear();
-	}
-
-private:
-	using Symbols = std::vector<std::pair<String, String>>;
-
-	const Symbols local_symbols(const String & sec_name, const Section & sec) const {
-		Symbols result;
-		for (const auto & val : sec)
-			result.emplace_back(format->local_symbol(val.first), format->global_symbol(sec_name, val.first));
-		return result;
-	}
-
-	const Symbols global_symbols() const {
-		Symbols result;
-		for (const auto & sec : sections)
-			for (const auto & val : sec.second)
-				result.emplace_back(format->global_symbol(sec.first, val.first), val.second);
-		return result;
-	}
-
-	bool replace_symbols(const Symbols & syms, Section & sec) const {
-		auto changed = false;
-		for (auto & sym : syms)
-			for (auto & val : sec)
-				changed |= detail::replace(val.second, sym.first, sym.second);
-		return changed;
 	}
 };
 
