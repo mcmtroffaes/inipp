@@ -238,10 +238,11 @@ public:
 		std::function<void(const String &, String &)> resolve = [&](const String & sec, String & value) {
 			if (!done.emplace(&value, false).second) return;  // prevent infinite recursion
 			String s = value;
-			size_t a = 0, b = 0;
+			size_t a = 0, b = 2;
+			// b >= 2 at all times
 			while ((b = s.find(format->char_interpol_end, b)) != String::npos) {
-				if (b < 2 || (a = s.rfind(opening, b - 2)) == String::npos) { ++b; continue; }
-				// a+2 <= b < s.size()
+				if ((a = s.rfind(opening, b - 2)) == String::npos) { ++b; continue; }
+				// a+2 <= b < s.size() at all times
 				// key without delimiters runs from a+2 to b-1, length (b-1)-(a+2)+1=b-a-2
 				const Ref ref = find_key_2(sec, s.substr(a + 2, b - a - 2));
 				if (ref) resolve(*ref.section, *ref.value);
