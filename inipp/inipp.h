@@ -238,15 +238,19 @@ public:
 		std::function<void(const String &, String &)> resolve = [&](const String & sec, String & value) {
 			if (!done.emplace(&value, false).second) return;  // prevent infinite recursion
 			String s = value;
-			size_t a = 0, b = 2;
+			size_t b = 2;
 			// b >= 2 at all times
+			// find "}"
 			while ((b = s.find(format->char_interpol_end, b)) != String::npos) {
-				if ((a = s.rfind(opening, b - 2)) == String::npos) { ++b; continue; }
+				// find "${"
+				const size_t a = s.rfind(opening, b - 2);
 				// a+2 <= b < s.size() at all times
+				if (a == String::npos) { ++b; continue; }
 				// key without delimiters runs from a+2 to b-1, length (b-1)-(a+2)+1=b-a-2
+				// find key and resolve
 				const Ref ref = find_key_2(sec, s.substr(a + 2, b - a - 2));
 				if (ref) resolve(*ref.section, *ref.value);
-				if (ref && done[ref.value]) {
+				if (ref && done.at(ref.value)) {
 					const String & val = *ref.value;
 					// key with delimiters runs from a to b, length b-a+1
 					s.replace(a, b - a + 1, val);
