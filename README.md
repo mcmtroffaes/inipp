@@ -74,7 +74,13 @@ Insert every variable from the default section into every other section, without
 
 ## Interpolation algorithm
 
-1. Locally within each section, every occurrence "${variable}" is replaced by "${section:variable}".
-2. Every occurrence of "${section:variable}" is replaced by its value.
-3. The previous step is repeated until no more replacements are possible, or until the recursion depth (by default, 10) is reached.
+For every value:
 
+1. Find the first occurrence ``}``. If no occurrence, stop, and proceed to the next value.
+2. Find its closest preceding ``${``.
+3. The *key* (text between delimiters), is looked up in the relevant section (current section for a bare key, named section otherwise).
+4. If the key exists, its value is resolved (recursively, and at most once) and substituted.
+5. Otherwise, the key is unknown or cyclic, and is reported as an error.
+6. Go back to step 1.
+
+Note this algorithm will resolve inner references before outer ones.
