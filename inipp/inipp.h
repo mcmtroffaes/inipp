@@ -250,7 +250,7 @@ public:
 					const String & val = *ref.value;
 					// key with delimiters runs from a to b, length b-a+1
 					s.replace(a, b - a + 1, val);
-					b = a + val.size();
+					b = std::max<size_t>(a + val.size(), 2);
 				} else {
 					errors.push_back(s.substr(a, b - a + 1)); // unknown or cyclic reference
 					++b;
