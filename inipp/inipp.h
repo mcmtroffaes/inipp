@@ -237,27 +237,31 @@ public:
 		// replace "${key}" or "${section:key}" occurrences in value
 		std::function<void(const String &, String &)> resolve = [&](const String & sec, String & value) {
 			if (!done.emplace(&value, false).second) return;  // prevent infinite recursion
-			String s = value;
-			size_t b = 2;
-			// b >= 2 at all times
-			// find "}"
-			while ((b = s.find(format->char_interpol_end, b)) != String::npos) {
-				// find "${"
-				const size_t a = s.rfind(opening, b - 2);
-				// a+2 <= b < s.size() at all times
-				if (a == String::npos) { ++b; continue; }
-				// key without delimiters runs from a+2 to b-1, length (b-1)-(a+2)+1=b-a-2
-				// find key and resolve
-				const Ref ref = find_key_2(sec, s.substr(a + 2, b - a - 2));
-				if (ref) resolve(*ref.section, *ref.value);
-				if (ref && done.at(ref.value)) {
-					const String & val = *ref.value;
-					// key with delimiters runs from a to b, length b-a+1
-					s.replace(a, b - a + 1, val);
-					b = std::max<size_t>(a + val.size(), 2);
+			String s{};
+			std::vector<size_t> open{};  // positions of unclosed "${"
+			for (size_t i = 0; i < value.size(); ) {
+				if (value.compare(i, opening.size(), opening) == 0) {
+					// "${": register position
+					open.push_back(s.size());
+					s += opening;
+					i += opening.size();
+				} else if (value[i] == format->char_interpol_end && !open.empty()) {
+					// "}": get position of matching "${" and resolve
+					const size_t a = open.back();
+					open.pop_back();
+					// find key and resolve
+					const Ref ref = find_key_2(sec, s.substr(a + opening.size()));
+					if (ref) resolve(*ref.section, *ref.value);
+					if (ref && done.at(ref.value)) {
+						s.replace(a, String::npos, *ref.value);
+					} else {
+						s += value[i];
+						errors.push_back(s.substr(a));  // unknown or cyclic reference
+					}
+					++i;
 				} else {
-					errors.push_back(s.substr(a, b - a + 1)); // unknown or cyclic reference
-					++b;
+					// anything else, just add it
+					s += value[i++];
 				}
 			}
 			value = std::move(s);
