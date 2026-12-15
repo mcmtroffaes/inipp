@@ -29,6 +29,7 @@ SOFTWARE.
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <list>
 #include <vector>
 #include <locale>
@@ -146,6 +147,8 @@ public:
 	Format() : Format('[', ']', '=', ';', '$', '{', ':', '}') {}
 };
 
+constexpr size_t unlimited = std::numeric_limits<size_t>::max();
+
 template<class CharT>
 class Ini
 {
@@ -208,7 +211,7 @@ public:
 		}
 	}
 
-	void interpolate() {
+	void interpolate(size_t max_depth = unlimited, size_t max_size = unlimited) {
 		const auto sep = format->char_interpol_sep;
 		const String opening{ format->char_interpol, format->char_interpol_start };  // "${"
 		std::unordered_map<const String *, bool> done;
@@ -235,8 +238,12 @@ public:
 		};
 
 		// replace "${key}" or "${section:key}" occurrences in value
-		std::function<void(const String &, String &)> resolve = [&](const String & sec, String & value) {
+		std::function<void(const String&, String&, size_t)> resolve = [&](const String& sec, String& value, size_t depth) {
 			if (!done.emplace(&value, false).second) return;  // prevent infinite recursion
+			if (depth > max_depth) {
+				errors.push_back(value);
+				return;
+			}
 			String s{};
 			std::vector<size_t> open{};  // positions of unclosed "${"
 			for (size_t i = 0; i < value.size(); ) {
@@ -251,7 +258,7 @@ public:
 					open.pop_back();
 					// find key and resolve
 					const Ref ref = find_key_2(sec, s.substr(a + opening.size()));
-					if (ref) resolve(*ref.section, *ref.value);
+					if (ref) resolve(*ref.section, *ref.value, depth + 1);
 					if (ref && done.at(ref.value)) {
 						s.replace(a, String::npos, *ref.value);
 					} else {
@@ -264,13 +271,17 @@ public:
 					s += value[i++];
 				}
 			}
+			if (s.size() > max_size) {
+				errors.push_back(value);
+				return;
+			}
 			value = std::move(s);
 			done[&value] = true;
 		};
 
 		for (auto & sec : sections)
 			for (auto & val : sec.second)
-				resolve(sec.first, val.second);
+				resolve(sec.first, val.second, 0);
 	}
 
 	void default_section(const Section & sec) {

@@ -249,7 +249,46 @@ namespace unittest
 			Assert::AreEqual(sec.at("b"), std::string("3"));
 			Assert::AreEqual(sec.at("c"), std::string("4"));
 		}
+
+		TEST_METHOD(TestInterpolateMaxDepth1)
+		{
+			Ini<char> ini;
+			ini.sections["sec1"]["x"] = "${y}";
+			ini.sections["sec1"]["y"] = "${z}";
+			ini.sections["sec1"]["z"] = "bla";
+			ini.interpolate(2);
+			WriteMessage(ini);
+			Assert::IsTrue(ini.errors.empty());
+			Assert::IsTrue(ini.sections.at("sec1").at("x") == std::string("bla"));
+		}
+
+		TEST_METHOD(TestInterpolateMaxDepth2)
+		{
+			Ini<char> ini;
+			ini.sections["sec1"]["x"] = "${y}";
+			ini.sections["sec1"]["y"] = "${z}";
+			ini.sections["sec1"]["z"] = "bla";
+			ini.interpolate(1);
+			WriteMessage(ini);
+			Assert::IsFalse(ini.errors.empty());
+			Assert::IsFalse(ini.sections.at("sec1").at("x") == std::string("bla"));
+		}
+
+		TEST_METHOD(TestInterpolateMaxSize)
+		{
+			Ini<char> ini;
+			ini.sections["sec1"]["x"] = "${y}${y}";
+			ini.sections["sec1"]["y"] = "${z}${z}";
+			ini.sections["sec1"]["z"] = "abcd";
+			ini.interpolate(inipp::unlimited, 8);
+			WriteMessage(ini);
+			Assert::IsFalse(ini.errors.empty());
+			Assert::IsTrue(ini.sections.at("sec1").at("x") == std::string("${y}${y}"));
+			Assert::IsTrue(ini.sections.at("sec1").at("y") == std::string("abcdabcd"));
+			Assert::IsTrue(ini.sections.at("sec1").at("z") == std::string("abcd"));
+		}
 	};
+
 } // namespace unittest
 
 int main() {
@@ -271,5 +310,8 @@ int main() {
 	test.TestMixedComment();
 	test.TestGetValue();
 	test.TestTrailingComments();
+	test.TestInterpolateMaxDepth1();
+	test.TestInterpolateMaxDepth2();
+	test.TestInterpolateMaxSize();
 	return 0;
 }
