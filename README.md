@@ -74,13 +74,8 @@ Insert every variable from the default section into every other section, without
 
 ## Interpolation algorithm
 
-For every value:
+Every value is linearly scanned as follows:
 
-1. Find the first occurrence ``}``. If no occurrence, stop, and proceed to the next value.
-2. Find its closest preceding ``${``.
-3. The *key* (text between delimiters), is looked up in the relevant section (current section for a bare key, named section otherwise).
-4. If the key exists, its value is resolved (recursively, and at most once) and substituted.
-5. Otherwise, the key is unknown or cyclic, and is reported as an error.
-6. Go back to step 1.
-
-Note this algorithm will resolve inner references before outer ones.
+1. Each *key* (text between delimiters ``${`` and ``}``) is looked up in the relevant section (current section for a bare key, named section otherwise). Inner references are resolved before outer ones.
+2. If the key exists, its value is resolved (recursively, and at most once) and substituted.
+3. Otherwise, the key is unknown or cyclic, and is reported as an error.
