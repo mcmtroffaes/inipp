@@ -79,3 +79,9 @@ Every value is linearly scanned as follows:
 1. Each *key* (text between delimiters ``${`` and ``}``) is looked up in the relevant section (current section for a bare key, named section otherwise). Inner references are resolved before outer ones.
 2. If the key exists, its value is resolved (recursively, and at most once) and substituted.
 3. Otherwise, the key is unknown or cyclic, and is reported as an error.
+
+## Contributing
+
+If you find a bug, or even better, have fixed one, please visit the issue tracker at https://github.com/mcmtroffaes/inipp/issues
+
+IMPORTANT: Only human written issues and pull requests are accepted; text or code written by AI tools will not be accepted.
